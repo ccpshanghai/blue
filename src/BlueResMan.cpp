@@ -1,6 +1,7 @@
 // Copyright © 2014 CCP ehf.
 
 #include "StdAfx.h"
+#include "CarbonDiagnostics.h"
 
 #include "BlueResMan.h"
 #include "BlueResManBackgroundCall.h"
@@ -798,6 +799,7 @@ IRootPtr BlueResMan::LoadObject(const wchar_t* unnormalizedName, Be::LOADOBJECT_
 void BlueResMan::GetReaderForStream( std::wstring filename, IBlueStream* sourceStream, IRootReaderPtr& reader )
 {
 	reader = nullptr;
+	const double diagStart = CarbonDiagnostics::Now();
 
 	BlackReaderPtr blackReader;
 	blackReader.CreateInstance();
@@ -809,7 +811,10 @@ void BlueResMan::GetReaderForStream( std::wstring filename, IBlueStream* sourceS
 	if( blackReader->IsHeaderValid( sourceStream ) )
 	{
 		sourceStream->Seek( 0, ICcpStream::SO_BEGIN );
-		if( blackReader->ReadForCachingFromStream( sourceStream ) )
+		const bool read = blackReader->ReadForCachingFromStream( sourceStream );
+		CarbonDiagnostics::Count( "object_read_black" );
+		CarbonDiagnostics::Event( "object_read_black", filename.c_str(), diagStart, CarbonDiagnostics::Now() );
+		if( read )
 		{
 			reader = blackReader;
 		}
@@ -828,7 +833,10 @@ void BlueResMan::GetReaderForStream( std::wstring filename, IBlueStream* sourceS
 		yamlReader.CreateInstance();
 		yamlReader->SetFileName( filename.c_str() );
 
-		if( yamlReader->ReadForCachingFromStream( sourceStream ) )
+		const bool read = yamlReader->ReadForCachingFromStream( sourceStream );
+		CarbonDiagnostics::Count( "yaml_parse_file" );
+		CarbonDiagnostics::Event( "yaml_parse_file", filename.c_str(), diagStart, CarbonDiagnostics::Now() );
+		if( read )
 		{
 			reader = yamlReader;
 		}
@@ -845,6 +853,7 @@ void BlueResMan::GetReaderForStream( std::wstring filename, IBlueStream* sourceS
 PyObject* BlueResMan::PyLoadObjectFromYamlString( PyObject* self, PyObject* args )
 {
 	BLUE_STATS_ZONE( __FUNCTION__ );
+	CarbonDiagnostics::Count( "yaml_parse_string" );
 
 	PyObject* pyCharStream;
 

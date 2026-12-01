@@ -1,6 +1,7 @@
 // Copyright © 2014 CCP ehf.
 
 #include "StdAfx.h"
+#include "CarbonDiagnostics.h"
 
 #include "BlueAsyncRes.h"
 #include "IBlueResMan.h"
@@ -83,6 +84,7 @@ void BlueAsyncRes::LoadAsync()
 	ScopedThreadStatus threadStatus( IBlueThreadMonitor::BTS_WORKING );
 
 	BeTimer t;
+	const double diagStart = CarbonDiagnostics::Now();
 
 	LoadingResult load = LR_FAILED;
 	if( DoOpenStream() )
@@ -103,6 +105,7 @@ void BlueAsyncRes::LoadAsync()
 	bool loadSucceeded = load != LR_FAILED;
 
 	REPORT_TIME1( "LOAD: %5.5f sec '%S'\n", t, GetPath() );
+	CarbonDiagnostics::Event( loadSucceeded ? "async_load" : "async_load_failed", GetPath(), diagStart, CarbonDiagnostics::Now() );
 
 	m_notify = load != LR_SUCCESS_DONTNOTIFY;
 
@@ -148,8 +151,10 @@ void BlueAsyncRes::PrepareAsync()
 	BLUE_STATS_ZONE( "BlueAsyncRes/PrepareAsync" );
 
 	BeTimer t;
+	const double diagStart = CarbonDiagnostics::Now();
 
 	bool isGood = DoPrepare();
+	CarbonDiagnostics::Event( isGood ? "async_prepare" : "async_prepare_failed", GetPath(), diagStart, CarbonDiagnostics::Now() );
 
 	REPORT_TIME1( "PREP: %5.5f sec '%S'\n", t, GetPath() );
 

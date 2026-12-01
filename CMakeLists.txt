@@ -157,6 +157,8 @@ ccp_add_library(Blue SHARED
     src/BlueSysInfoAndroid.cpp
     src/BlueSysInfo_Blue.cpp
     src/BlueTestHelpers.cpp
+    src/CarbonDiagnostics.cpp
+    src/CarbonDiagnostics.h
     src/BlueTestHelpers.h
     src/BlueTestHelpers_Blue.cpp
     src/BlueTextResource.cpp
@@ -281,6 +283,11 @@ if(NOT APPLE)
 endif()
 
 target_precompile_headers(Blue PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/StdAfx.h)
+
+# Diagnostics for the mobile prototypes (src/CarbonDiagnostics.h): off unless asked for, and
+# nothing of it is compiled in when off.
+option(CARBON_DIAGNOSTICS "Compile the prototype diagnostics (counts and timed events)" OFF)
+target_compile_definitions(Blue PRIVATE CARBON_DIAGNOSTICS=$<BOOL:${CARBON_DIAGNOSTICS}>)
 
 target_compile_definitions(Blue
     PUBLIC
