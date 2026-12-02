@@ -1,5 +1,6 @@
 # Copyright © 2023 CCP ehf.
 
+import sys
 import unittest
 import blue
 import tempfile
@@ -63,6 +64,40 @@ class TestBlackWriterAndReader(unittest.TestCase):
 
     def testWriteUInt64ToMemStreamAndReadBack(self):
         self._testWriteToMemStreamAndReadBack(MAX_UINT64,"myUInt64")
+
+    def _writeToMemStream(self, writer, x):
+        stream = blue.MemStream()
+        writer.WriteObjectToStream(x, stream)
+        stream.Seek(0)
+        return stream
+
+    def testWriteUnicodeToMemStreamAndReadBack(self):
+        # .black stores wide strings as 2-byte units on every platform. Where wchar_t is 4 bytes
+        # BlackWriter used to write 4 bytes a character, and the file could not be read back.
+        x = blue.BlueTestHelperAttributes()
+        x.myUnicode = "Ünïcödé Жж 漢字"
+        y = blue.BlackReader().CreateObjectFromStream(self._writeToMemStream(blue.BlackWriter(), x))
+        self.assertEqual(x.myUnicode, y.myUnicode)
+
+    def testWriteUnicodeOutsideBmp(self):
+        x = blue.BlueTestHelperAttributes()
+        x.myUnicode = "rocket \U0001F680"
+        writer = blue.BlackWriter()
+        if sys.platform == "win32":
+            # wchar_t is a UTF-16 unit: the surrogate pair is written and read back as it is.
+            y = blue.BlackReader().CreateObjectFromStream(self._writeToMemStream(writer, x))
+            self.assertEqual(x.myUnicode, y.myUnicode)
+            return
+
+        # Where wchar_t is 4 bytes the character does not fit one unit: refused, nothing written.
+        stream = blue.MemStream()
+        self.assertRaises(RuntimeError, writer.WriteObjectToStream, x, stream)
+        self.assertEqual(stream.size, 0)
+
+        # The writer is left clean: its next object comes out as from a new writer.
+        z = self._createTestObject()
+        self._compareStreams(self._writeToMemStream(writer, z),
+                             self._writeToMemStream(blue.BlackWriter(), z))
 
     def _testWriteToFileAndReadBack(self, testValue, testAttributeName):
         
