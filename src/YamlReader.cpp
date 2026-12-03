@@ -1423,7 +1423,24 @@ void YamlReader::ReadList( IList* list )
 			IRoot* p = ReadIRootClass();
 			if( p )
 			{
-				list->Insert( -1, p );
+				// An item of the wrong class is skipped with a warning, as a wrong attribute is: the
+				// list's own Insert would refuse it and leave a Python TypeError pending.
+				void* typed = nullptr;
+				if( info.mIID && !p->QueryInterface( *info.mIID, &typed, BEQI_SILENT ) )
+				{
+					const Be::Clsid* clsid = p->ClassType() ? p->ClassType()->mClassId : nullptr;
+					char msg[256];
+					sprintf_s( msg, "List item of type '%s' does not belong in this list - skipping it", clsid && clsid->GetName() ? clsid->GetName() : "?" );
+					ReportWarning( msg );
+				}
+				else
+				{
+					if( typed )
+					{
+						static_cast<IRoot*>( typed )->Unlock();
+					}
+					list->Insert( -1, p );
+				}
 				p->Unlock(); // List now owns the object
 			}
 		};
