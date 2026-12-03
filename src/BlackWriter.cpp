@@ -56,14 +56,36 @@ Be::Result<std::string> BlackWriter::WriteObjectToStream( const IRoot* root, IBl
 	int16_t wstringEntryCount = (int16_t)m_wstrings.size();
 	WriteInt16( wstringEntryCount );
 
+	// The format stores wide strings as 2-byte units whatever the platform: BlackReader reads them
+	// raw where wchar_t is 2 bytes and widens each unit where it is 4. Writing wchar_t as it is
+	// only matched the format where wchar_t is 2 bytes (Windows); elsewhere it wrote 4 bytes a
+	// character, which every reader then misread. Write one 2-byte unit per character instead.
+	// Where wchar_t is 4 bytes, a character outside the Basic Multilingual Plane would need a
+	// surrogate pair that BlackReader there does not combine, so it is refused rather than
+	// written wrong. On Windows the units are already UTF-16 and are written unchanged, as before.
 	for( auto it = m_wstrings.begin(); it != m_wstrings.end(); ++it )
 	{
 		const std::wstring& s = *it;
 		size_t len = wcslen( s.c_str() );
-		m_outputStream->Write( s.c_str(), sizeof( wchar_t ) * len );
 
-		wchar_t terminator = 0;
-		m_outputStream->Write( &terminator, sizeof( terminator) );
+		std::vector<uint16_t> units;
+		units.reserve( len + 1 );
+		for( size_t i = 0; i < len; ++i )
+		{
+			const uint32_t c = static_cast<uint32_t>( s[i] );
+			if( sizeof( wchar_t ) > 2 && ( c > 0xFFFF || ( c >= 0xD800 && c <= 0xDFFF ) ) )
+			{
+				m_outputStream.Unlock();
+				m_stringMap.clear();
+				m_wstringMap.clear();
+				m_referenceMap.clear();
+				return Be::Result<std::string>(
+					"wide string has a character outside the Basic Multilingual Plane, which the .black format cannot store here" );
+			}
+			units.push_back( static_cast<uint16_t>( c ) );
+		}
+		units.push_back( 0 );
+		m_outputStream->Write( units.data(), sizeof( uint16_t ) * units.size() );
 	}
 
 	// Switch back to the main stream
