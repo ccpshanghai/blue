@@ -13,6 +13,11 @@
 
 #include <inttypes.h>
 
+#ifdef __ANDROID__
+#include <android/set_abort_message.h>
+#endif
+
+#include "BlueHostHooks.h"
 #include "BlueOS.h"
 #include "IBluePersist.h"
 #include "IBlueCallbackMan.h"
@@ -355,18 +360,50 @@ void BlueOS::UnregisterForTicks( IBlueEvents *cb, void* cookie )
 // linked statically) both definitions land in one link and ld reports a duplicate symbol; with
 // CPython 3.12's Python.framework, Mach-O's two-level namespace keeps CPython's own calls on its
 // own definition, so ours would not take effect there either. Letting CPython handle it costs the CCP_LOGERR
-// line, and is arguably better there: SIGKILL below yields no crash report on iOS, abort does.
+// line, and is arguably better there: abort() yields a crash report on iOS.
+//
+// Elsewhere other than Windows (prototype-embed-interface): log, print every thread's Python
+// stack, let the host hand stderr to the platform log, then abort(). It used to be
+// kill( getpid(), SIGKILL ), which leaves no crash record at all -- no tombstone on Android, no
+// crash report anywhere -- and kept CPython's own handler (which prints the stacks and aborts)
+// from running too, since this definition replaces it. abort() raises SIGABRT, which the
+// platform records like any other crash; the engine installs no handler of its own for it.
 #if !TARGET_OS_IPHONE
+#ifndef _WIN32
+// Exported by CPython 3.12 (Include/internal/pycore_traceback.h, PyAPI_FUNC); declared here
+// rather than by building against CPython's internal headers. Signal-safe; with null arguments
+// it finds the calling thread's state and interpreter itself. Returns null or why it could not.
+extern "C" const char* _Py_DumpTracebackThreads( int fd, PyInterpreterState* interp, PyThreadState* current_tstate );
+#endif
+
 void _Py_FatalErrorFunc( const char* _func, const char* msg )
 {
+	// The first line: CcpCore's log (on Android its echo writes logcat synchronously), and through
+	// the crash reporter's log echo, lastLoggedError.
 	CCP_LOGERR_CH( s_chOS, "Py_FatalError: %s", msg );
 	fprintf( stderr, "Fatal Python error: %s\n", msg );
 #ifdef _WIN32
 	RaiseException( 0xE0000011, EXCEPTION_NONCONTINUABLE, 0, NULL );
 	TerminateProcess( GetCurrentProcess(), -3 ); // shouldn't get here
 #else
-	kill( getpid(), SIGKILL );
-	__builtin_unreachable();
+	// Every thread's Python stack, the calling thread's first, as CPython's own handler prints it.
+	fflush( stderr );
+	if( const char* why = _Py_DumpTracebackThreads( fileno( stderr ), nullptr, nullptr ) )
+	{
+		fprintf( stderr, "Python stacks unavailable: %s\n", why );
+	}
+	fprintf( stderr, "Py_FatalError: the Python stacks end here; abort()\n" );
+	// A host that pipes stderr into the platform log loses whatever its reader has not taken
+	// yet when the process dies; the hook empties the pipe on this thread first.
+	if( g_blueHostHooks.drain_diagnostics )
+	{
+		g_blueHostHooks.drain_diagnostics( 500, true );
+	}
+#ifdef __ANDROID__
+	// The tombstone's "Abort message" line.
+	android_set_abort_message( msg );
+#endif
+	abort();
 #endif
 }
 #endif // !TARGET_OS_IPHONE

@@ -25,8 +25,34 @@
 	#error Blue requires C++ compilation (use a .cpp suffix)
 #endif
 
+#include <cstdint>
+
+// What an embedding host can do for Blue on paths Blue cannot finish well on its own. Every
+// member may be null, and a null member leaves Blue doing what it did before. struct_size
+// first, so the table can grow: Blue reads only the members the host's struct_size covers.
+struct BlueHostHooks
+{
+	uint32_t struct_size;
+
+	// Hand everything the process has written to stdout and stderr so far to the platform log
+	// before returning, waiting at most timeoutMs; flushPartialLine also hands on a last line
+	// without its newline. Blue calls it on the fatal path (_Py_FatalErrorFunc), right before
+	// abort(), where a host that pipes stderr into a log would otherwise lose the tail -- the
+	// Python stacks -- with the process. Returns whether the pipe was emptied.
+	bool ( *drain_diagnostics )( unsigned timeoutMs, bool flushPartialLine );
+
+	// A Python exception nothing handled, after Blue has logged it ("Unhandled Python exception").
+	// context is where Blue caught it (for example "PumpPython::Scheduler" for one that escaped
+	// a tasklet), formatted the exception and its traceback as Blue formats them. Called on the
+	// thread that ran the Python, with the GIL held; must not call back into Python.
+	void ( *unhandled_exception )( const char* context, const char* formatted );
+};
+
 extern "C"
 {
+	// Install the host's hooks; copied, so the table need not outlive the call. Call it before
+	// BlueModuleStartup. Null clears them.
+	BLUEIMPORT void BlueSetHostHooks( const BlueHostHooks* hooks );
 	BLUEIMPORT void BlueModuleStartup();
 	BLUEIMPORT void BlueInitializeSocketLogger();
 	BLUEIMPORT void BlueShutdownSocketLogger();

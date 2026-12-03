@@ -6,6 +6,7 @@
 #include "StdAfx.h"
 
 #include "Blue.h"
+#include "BlueHostHooks.h"
 #include "BluePaths.h"
 #include "BlueOS.h"
 #include "BlueStatistics.h"
@@ -18,6 +19,9 @@
 #include "version.h"
 #include "BluePython.h"
 #endif
+
+#include <algorithm>
+#include <cstring>
 
 ICrashReporter* BeCrashes{nullptr};
 
@@ -475,6 +479,21 @@ void LogToCrashReporter( CcpLogChannel_t& logObject, CCP::LogType type, unsigned
 	strncpy_s( buf, std::extent_v<decltype(buf)>, message, std::extent_v<decltype(buf)> - 1 );
 
 	BeCrashes->SetCrashKeyValue( "lastLoggedError", buf );
+}
+
+BlueHostHooks g_blueHostHooks{ sizeof( BlueHostHooks ), nullptr, nullptr };
+
+void BlueSetHostHooks( const BlueHostHooks* hooks )
+{
+	BlueHostHooks copy{};
+	if( hooks )
+	{
+		// Only the members the host's struct_size covers: a host built against an older,
+		// shorter table leaves the newer members null.
+		std::memcpy( &copy, hooks, std::min<size_t>( hooks->struct_size, sizeof( copy ) ) );
+	}
+	copy.struct_size = sizeof( copy );
+	g_blueHostHooks = copy;
 }
 
 void BlueSetCrashReporter( ICrashReporter* crashReporter )

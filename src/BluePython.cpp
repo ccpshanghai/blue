@@ -7,6 +7,7 @@
 #if BLUE_WITH_PYTHON
 
 #include "BluePython.h"
+#include "BlueHostHooks.h"
 
 #include <BlueStatistics.h>
 #include "BlueStatsMacros.h"
@@ -1021,6 +1022,11 @@ void BluePyOS::HandleException(const char *message)
 			BeOS->SetError(BEDEF, Clsid(), "Failed handling Python exception: %s\n%s", message, str);
 		// Also, log the error to the logger!
 		CCP_LOGERR_CH( s_chPy, "Unhandled Python exception: %s\n%s\n<end of exception>", message, str);
+		// And tell the host, if it asked (BlueHostHooks; prototype-embed-interface).
+		if( g_blueHostHooks.unhandled_exception )
+		{
+			g_blueHostHooks.unhandled_exception( message, str ? str : "" );
+		}
 		CCP_FREE( str );
 	} else {
 		Py_XDECREF(type);
