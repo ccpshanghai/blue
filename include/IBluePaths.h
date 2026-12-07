@@ -7,6 +7,7 @@
 #include "Blue.h"
 
 struct IBlueStream;
+struct IBlueResFileSystem;
 
 BLUE_INTERFACE( IBluePaths ) : public IRoot
 {
@@ -34,7 +35,8 @@ BLUE_INTERFACE( IBluePaths ) : public IRoot
 	// Dump current search paths to log
 	virtual void LogPaths() = 0;
 
-	// Returns true if the file exists on the local disk (not in stuff files or in the remote file cache).
+	// Returns true if the file exists on this device without a download: on the local disk, in a file
+	// system added with AddResFileSystem, or cached locally by the remote file cache.
 	virtual bool FileExistsLocally( const wchar_t* filename ) = 0;
 
 	virtual bool FileNeedsDownload( const wchar_t* filename ) = 0;
@@ -43,6 +45,13 @@ BLUE_INTERFACE( IBluePaths ) : public IRoot
 	virtual bool GetStreamFromPathW( const wchar_t* path, IBlueStream** stream ) = 0;
 
 	virtual Be::Result<std::string> GetFileContentsWithYield( const std::wstring& path, IBlueStream** contents ) = 0;
+
+	// Adds a configured file system instance, searched before every other file system when
+	// `beforeLocal` is set and after every other one otherwise. Its files are on this device, so
+	// FileExistsLocally finds them. BluePaths keeps a reference until UnregisterFileSystem removes it by
+	// class name. Returns false for a null `fileSystem`. Call it before anything reads from the paths
+	// on another thread: the list of file systems is not locked.
+	virtual bool AddResFileSystem( IBlueResFileSystem* fileSystem, bool beforeLocal ) = 0;
 
 };
 
