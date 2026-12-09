@@ -48,6 +48,10 @@ public:
 	std::map<std::string, std::vector<std::wstring>> GetExpandedSearchPathsAsDict();
 	std::vector<std::wstring> ListDirFromScript( const std::wstring& dir );
 private:
+	// ResolvePathW without the .red -> .black fallback: the literal spelling, then (off
+	// Windows) the lowercased one, in every expansion of the prefix, then the path as given.
+	bool ResolvePathExactW( const std::wstring& path, std::wstring& resolvedPath );
+
 	// Initial working directory. This is used to resolve relative search paths.
 	std::wstring m_initialWorkingDirectory;
 

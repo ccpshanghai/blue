@@ -142,7 +142,14 @@ void BlueResFileSystemLocal::GetDirectoryContents( const wchar_t* dir, std::set<
 
 				if( CcpIsPathDirectory( candidate.c_str() ) )
 				{
-					CcpGetDirectoryContents( candidate, results );
+					// x.black is listed as x.red, the name it is requested by (see ResolvePathW);
+					// the set keeps one entry when both are there.
+					std::set<std::wstring> found;
+					CcpGetDirectoryContents( candidate, found );
+					for( const auto& name : found )
+					{
+						results.insert( SubstituteRedForBlackInFilename( name ) );
+					}
 				}
 			}
 		}
@@ -216,6 +223,30 @@ void BlueResFileSystemLocal::ClearSearchPaths()
 }
 
 bool BlueResFileSystemLocal::ResolvePathW( const std::wstring& path, std::wstring& resolvedPath )
+{
+	if( ResolvePathExactW( path, resolvedPath ) )
+	{
+		return true;
+	}
+
+	// A request for x.red that no search path holds falls back to x.black, the binary form
+	// of the same object (BlueResFileSystemRemote substitutes .black for .red unconditionally,
+	// because EVE's shipped client only has .black). Locally both forms can exist side by side
+	// -- a content cache keeps the text next to its conversion, and desktop builds and the
+	// converter only have the text -- so the text wins whenever any search path has it: every
+	// expansion of the prefix is searched for x.red first, and only then for x.black. A package
+	// that ships only x.black resolves every x.red request to it. FileExists and
+	// GetStreamFromPathW go through here, and BluePaths::ResolvePathW returns the x.black path.
+	const std::wstring black = SubstituteBlackForRedInFilename( path );
+	if( black != path )
+	{
+		return ResolvePathExactW( black, resolvedPath );
+	}
+
+	return false;
+}
+
+bool BlueResFileSystemLocal::ResolvePathExactW( const std::wstring& path, std::wstring& resolvedPath )
 {
 	// Look at the prefix - anything in front of ':' is a search
 	// path that will be substituted.

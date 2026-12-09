@@ -160,6 +160,61 @@ class TestAPathsWithDiskAccess(blueunittest.TestCase):
         self.assertEqual(resolvedPath, expectedPath)
 
 
+    # A request for x.red that no search path holds falls back to x.black; the text wins
+    # whenever any search path has it (BlueResFileSystemLocal::ResolvePathW).
+
+    def _expected(self, *parts):
+        return os.path.join(self.tmpDir, *parts).replace("\\", "/")
+
+    def testResolvePath_RedOnly(self):
+        self._prepareResOneTwoThree()
+        self._createFile(os.path.join(self.tmpDir, "resOne", "obj.red"), "text")
+
+        self.assertEqual(blue.paths.ResolvePath(u"res:/obj.red"), self._expected("resOne", "obj.red"))
+        self.assertTrue(blue.paths.exists(u"res:/obj.red"))
+        self.assertFalse(blue.paths.exists(u"res:/obj.black"))
+
+    def testResolvePath_BlackOnly(self):
+        self._prepareResOneTwoThree()
+        self._createFile(os.path.join(self.tmpDir, "resOne", "obj.black"), "binary")
+
+        self.assertEqual(blue.paths.ResolvePath(u"res:/obj.red"), self._expected("resOne", "obj.black"))
+        self.assertTrue(blue.paths.exists(u"res:/obj.red"))
+        # Only .red falls back: another suffix that is missing stays missing.
+        self.assertFalse(blue.paths.exists(u"res:/obj.yaml"))
+
+    def testResolvePath_RedAndBlackInOneFolder(self):
+        self._prepareResOneTwoThree()
+        self._createFile(os.path.join(self.tmpDir, "resOne", "obj.red"), "text")
+        self._createFile(os.path.join(self.tmpDir, "resOne", "obj.black"), "binary")
+
+        self.assertEqual(blue.paths.ResolvePath(u"res:/obj.red"), self._expected("resOne", "obj.red"))
+        self.assertEqual(blue.paths.ResolvePath(u"res:/obj.black"), self._expected("resOne", "obj.black"))
+
+    def testResolvePath_RedInAnyFolderWinsOverBlack(self):
+        # Every folder is searched for x.red before any is searched for x.black, so text
+        # in a later folder wins over a binary in an earlier one.
+        self._prepareResOneTwoThree()
+        self._createFile(os.path.join(self.tmpDir, "resOne", "obj.black"), "binary")
+        self._createFile(os.path.join(self.tmpDir, "resThree", "obj.red"), "text")
+        self._createFile(os.path.join(self.tmpDir, "resTwo", "other.black"), "binary")
+
+        self.assertEqual(blue.paths.ResolvePath(u"res:/obj.red"), self._expected("resThree", "obj.red"))
+        self.assertEqual(blue.paths.ResolvePath(u"res:/other.red"), self._expected("resTwo", "other.black"))
+
+    def testlistdir_BlackListedAsRed(self):
+        dirName = os.path.join(self.tmpDir, "blacktest")
+        os.mkdir(dirName)
+        self._createFile(os.path.join(dirName, "both.red"), "text")
+        self._createFile(os.path.join(dirName, "both.black"), "binary")
+        self._createFile(os.path.join(dirName, "binary.black"), "binary")
+        self._createFile(os.path.join(dirName, "text.red"), "text")
+        self._createFile(os.path.join(dirName, "other.txt"), "other")
+
+        blue.paths.SetSearchPath("cache", dirName)
+        self.assertEqual(sorted(blue.paths.listdir("cache:/")),
+                         ["binary.red", "both.red", "other.txt", "text.red"])
+
     def testResolvePathForWriting_WithMultipleFolders(self):
         self._prepareResOneTwoThree()
 
