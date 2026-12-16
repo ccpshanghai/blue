@@ -150,5 +150,15 @@ public:
 
 #define BLUE_REGISTER_RESOURCE_EXTENSION( ext, factory ) static BlueResManRegistrar CCP_ANONYMOUS_VARIABLE(s_BlueResManRegistrar_)( ext, factory )
 
+// Maps the res path a resource is asked for (without its "?" query) to the path to load in its place,
+// or returns false to load it as asked. GetResource applies it before it looks in the cache or picks
+// a factory by extension, so a name whose file was renamed (a cook's .gr2 written as .cmf) loads
+// through the factory of the name it was written under, as one resource with that name's. It is not
+// applied to its own answer. It is called from any loading thread.
+typedef bool ( *BlueResManPathAliasFunction )( const std::wstring& path, std::wstring& target );
+
+// Sets the one path alias function, replacing any; nullptr removes it. Set it before resources load.
+BLUEIMPORT void BlueResManSetPathAliasFunction( BlueResManPathAliasFunction alias );
+
 
 #endif

@@ -202,6 +202,17 @@ bool BluePaths::FileExistsLocally( const wchar_t* filename )
 		return true;
 	}
 
+	// An added file system's hit is not cached. FileExists answers true for a cached name before it
+	// asks Local, so the cache holds what Local or the remote cache holds; a name only an added file
+	// system answers for (carbon-bind's res:/ aliases) would otherwise exist for FileExists too.
+	for( auto it = m_onDeviceFileSystems.begin(); it != m_onDeviceFileSystems.end(); ++it )
+	{
+		if( (*it)->FileExists( filename ) )
+		{
+			return true;
+		}
+	}
+
 	return false;
 }
 
@@ -372,16 +383,31 @@ Be::Result<std::string> BluePaths::RegisterFileSystem( std::string fs, BeforeOrA
 		return Be::Result<std::string>( result );
 	}
 
+	InsertFileSystem( fileSystem, beforeOrAfter );
+	return Be::Result<std::string>();
+}
+
+bool BluePaths::AddResFileSystem( IBlueResFileSystem* fileSystem, bool beforeLocal )
+{
+	if( !fileSystem )
+	{
+		return false;
+	}
+	InsertFileSystem( fileSystem, beforeLocal ? BEFORE : AFTER );
+	m_onDeviceFileSystems.push_back( IBlueResFileSystemPtr( fileSystem ) );
+	return true;
+}
+
+void BluePaths::InsertFileSystem( IBlueResFileSystem* fileSystem, BeforeOrAfter beforeOrAfter )
+{
 	if( beforeOrAfter == BEFORE )
 	{
-		m_resFileSystems.insert( m_resFileSystems.begin(), fileSystem );
+		m_resFileSystems.insert( m_resFileSystems.begin(), IBlueResFileSystemPtr( fileSystem ) );
 	}
 	else
 	{
-		m_resFileSystems.push_back( fileSystem );
+		m_resFileSystems.push_back( IBlueResFileSystemPtr( fileSystem ) );
 	}
-
-	return Be::Result<std::string>();
 }
 
 BlueStdResult BluePaths::UnregisterFileSystem( std::string fs )
@@ -395,6 +421,11 @@ BlueStdResult BluePaths::UnregisterFileSystem( std::string fs )
 	{
 		return BlueStdResult( BLUE_STD_RESULT_INDEX_ERROR, "File system not found" );
 	}
+	IBlueResFileSystem* removed = *found;
+	m_onDeviceFileSystems.erase(
+		std::remove_if( m_onDeviceFileSystems.begin(), m_onDeviceFileSystems.end(),
+			[&]( IBlueResFileSystem* x ) { return x == removed; } ),
+		m_onDeviceFileSystems.end() );
 	m_resFileSystems.erase( found );
 	return BlueStdResult( BLUE_STD_RESULT_OK );
 }
