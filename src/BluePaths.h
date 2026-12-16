@@ -96,6 +96,8 @@ private:
 
 	void InsertFileSystem( IBlueResFileSystem* fileSystem, BeforeOrAfter beforeOrAfter );
 
+	// Names Local or the remote file cache holds, while m_cacheFileExistance is set. Never a name
+	// only an added file system holds: FileExists takes a cached name as existing before it asks Local.
 	std::unordered_set<std::wstring> m_existingFiles;
 	CcpMutex m_existingFilesMutex;
 	bool m_cacheFileExistance;
