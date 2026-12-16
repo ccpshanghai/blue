@@ -192,12 +192,7 @@ bool BluePaths::FileExistsLocally( const wchar_t* filename )
 		}
 	}
 
-	bool onDevice = m_localFileSystem->FileExists( filename );
-	for( auto it = m_onDeviceFileSystems.begin(); !onDevice && it != m_onDeviceFileSystems.end(); ++it )
-	{
-		onDevice = (*it)->FileExists( filename );
-	}
-	if( onDevice )
+	if( m_localFileSystem->FileExists( filename ) )
 	{
 		if( m_cacheFileExistance )
 		{
@@ -205,6 +200,17 @@ bool BluePaths::FileExistsLocally( const wchar_t* filename )
 			m_existingFiles.insert( filename );
 		}
 		return true;
+	}
+
+	// An added file system's hit is not cached. FileExists answers true for a cached name before it
+	// asks Local, so the cache holds what Local or the remote cache holds; a name only an added file
+	// system answers for (carbon-bind's res:/ aliases) would otherwise exist for FileExists too.
+	for( auto it = m_onDeviceFileSystems.begin(); it != m_onDeviceFileSystems.end(); ++it )
+	{
+		if( (*it)->FileExists( filename ) )
+		{
+			return true;
+		}
 	}
 
 	return false;
