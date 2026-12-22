@@ -28,9 +28,13 @@
 
 struct Vector3;
 
-BLUE_INTERFACE( IBluePlacementObserver ) : public IRoot
+// Anchored: trinity dynamic_casts to it on emitters that another library creates (TriObserverLocal's
+// observer), and Android compares type_info by address. See BLUE_INTERFACE_ANCHOR in BlueTypes.h.
+BLUE_INTERFACE_ANCHORED( IBluePlacementObserver ) : public IRoot
 {
 	BLUEIMPORT virtual void UpdatePlacement( const Vector3& front_, const Vector3& top_, const Vector3& pos_ ) = 0;
+
+	BLUE_INTERFACE_ANCHOR();
 };
 
 struct PositionDescription
