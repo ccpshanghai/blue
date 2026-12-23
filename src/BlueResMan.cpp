@@ -23,7 +23,6 @@
 #include "IBluePaths.h"
 #include <Scheduler.h>
 
-#include <atomic>
 #include <cctype>
 #include <cwctype>
 #include <thread>
@@ -56,16 +55,6 @@ namespace
 
 		return s_types;
 	}
-}
-
-namespace
-{
-	std::atomic<BlueResManPathAliasFunction> s_pathAlias{ nullptr };
-}
-
-void BlueResManSetPathAliasFunction( BlueResManPathAliasFunction alias )
-{
-	s_pathAlias.store( alias );
 }
 
 void BLUEIMPORT BlueResManRegisterFileExtension( const wchar_t* ext, BlueResManCreateResourceFunction factory )
@@ -176,26 +165,6 @@ bool BlueResMan::GetResourceW( const std::wstring& path, const std::wstring& ex,
 }
 
 IBlueResource* BlueResMan::GetResourceHelper( const std::wstring& path, const std::wstring& ex, IBlueResManNotifications* notifications )
-{
-	// A renamed file loads under the name it was written as, before the cache and the factory see the
-	// name asked for (BlueResManSetPathAliasFunction).
-	if( const BlueResManPathAliasFunction alias = s_pathAlias.load() )
-	{
-		const size_t query = path.find( L'?' );
-		std::wstring target;
-		if( alias( path.substr( 0, query ), target ) && !target.empty() )
-		{
-			if( query != std::wstring::npos )
-			{
-				target += path.substr( query );
-			}
-			return GetResourceUnaliased( target, ex, notifications );
-		}
-	}
-	return GetResourceUnaliased( path, ex, notifications );
-}
-
-IBlueResource* BlueResMan::GetResourceUnaliased( const std::wstring& path, const std::wstring& ex, IBlueResManNotifications* notifications )
 {
 	BLUE_STATS_ZONE( __FUNCTION__ );
 
