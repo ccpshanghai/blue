@@ -112,8 +112,6 @@ private:
 	std::set<std::wstring> m_filesInProgress;
 
 	IBlueResource* GetResourceHelper( const std::wstring& path, const std::wstring& ex, IBlueResManNotifications* notifications = nullptr );
-	// GetResourceHelper's work for a path the path alias function has already seen.
-	IBlueResource* GetResourceUnaliased( const std::wstring& path, const std::wstring& ex, IBlueResManNotifications* notifications );
 
 	void GetReaderForStream( std::wstring filename, IBlueStream* sourceStream, IRootReaderPtr& reader );
 

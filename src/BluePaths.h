@@ -67,8 +67,6 @@ public:
 	bool GetStreamFromPathW( const wchar_t* path, IBlueStream** stream ) override;
 
 	Be::Result<std::string> GetFileContentsWithYield( const std::wstring& path, IBlueStream** contents ) override;
-
-	bool AddResFileSystem( IBlueResFileSystem* fileSystem, bool beforeLocal ) override;
 	//
 	//////////////////////////////////////////////////////////////////////////
 
@@ -91,13 +89,6 @@ private:
 
 	std::vector<IBlueResFileSystemPtr> m_resFileSystems;
 
-	// The file systems AddResFileSystem added, also in m_resFileSystems. FileExistsLocally asks them.
-	std::vector<IBlueResFileSystemPtr> m_onDeviceFileSystems;
-
-	void InsertFileSystem( IBlueResFileSystem* fileSystem, BeforeOrAfter beforeOrAfter );
-
-	// Names Local or the remote file cache holds, while m_cacheFileExistance is set. Never a name
-	// only an added file system holds: FileExists takes a cached name as existing before it asks Local.
 	std::unordered_set<std::wstring> m_existingFiles;
 	CcpMutex m_existingFilesMutex;
 	bool m_cacheFileExistance;
