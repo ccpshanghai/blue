@@ -224,6 +224,30 @@ class TestAPathsWithDiskAccess(blueunittest.TestCase):
         self.assertEqual(resolvedPath, expectedPath)
 
 
+    def testResolvePath_MixedCaseFindsLowercasedFile(self):
+        # Res paths are written in mixed case while the staged tree is lowercase, so the lowercase
+        # spelling is tried when the literal one does not exist.
+        folder = os.path.join(self.tmpDir, "graphics")
+        os.mkdir(folder)
+        expectedPath = os.path.join(folder, "effect.txt")
+        open(expectedPath, "w").close()
+        blue.paths.SetSearchPath("cache", self.tmpDir)
+
+        resolvedPath = blue.paths.ResolvePath("cache:/Graphics/Effect.txt")
+
+        self.assertTrue(os.path.samefile(resolvedPath, expectedPath))
+
+    def testResolvePath_LiteralCaseWinsOverLowercase(self):
+        for name in ("Effect.txt", "effect.txt"):
+            open(os.path.join(self.tmpDir, name), "w").close()
+        if len([x for x in os.listdir(self.tmpDir) if x.lower() == "effect.txt"]) != 2:
+            self.skipTest("This file system does not tell the two names apart")
+        blue.paths.SetSearchPath("cache", self.tmpDir)
+
+        resolvedPath = blue.paths.ResolvePath("cache:/Effect.txt")
+
+        self.assertTrue(os.path.samefile(resolvedPath, os.path.join(self.tmpDir, "Effect.txt")))
+
     def testResolvePath_Folder(self):
         self._prepareResOneTwoThree()
 
