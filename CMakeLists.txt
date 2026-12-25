@@ -13,7 +13,7 @@ find_package(carbon-core REQUIRED CONFIG)
 find_package(carbon-blueexposure REQUIRED CONFIG)
 find_package(carbon-io REQUIRED CONFIG)
 find_package(CURL REQUIRED CONFIG)
-find_package(YAML REQUIRED CONFIG)
+find_package(yaml REQUIRED CONFIG)
 find_package(zlib CONFIG REQUIRED)
 find_package(carbon-scheduler REQUIRED CONFIG)
 find_package(OpenSSL COMPONENTS Crypto SSL REQUIRED)
@@ -56,10 +56,19 @@ set(PUBLIC_HEADER_FILES_INCLUDE
     include/stacklessio.h
 )
 
+set(PLATFORM_SOURCES)
+if(APPLE)
+    list(APPEND PLATFORM_SOURCES src/BlueSysInfo.mm src/BlueClipboard.mm src/BlueOS.mm)
+elseif(LINUX)
+    list(APPEND PLATFORM_SOURCES src/BlueSysInfoLinux.cpp src/BlueClipboardLinux.cpp)
+elseif(ANDROID)
+    list(APPEND PLATFORM_SOURCES src/BlueSysInfoAndroid.cpp src/BlueClipboardAndroid.cpp)
+endif()
+
 
 ccp_add_library(Blue SHARED
+    ${PLATFORM_SOURCES}
     src/Logger/Logger.cpp
-    src/BlueSysInfo.mm
     src/Accumulator/PercentileAccumulator.cpp
     src/Accumulator/PercentileAccumulator_Blue.cpp
     src/AllReferences.cpp
@@ -79,8 +88,6 @@ ccp_add_library(Blue SHARED
     src/BlueAsyncRes_Blue.cpp
     src/BlueClipboard.cpp
     src/BlueClipboard.h
-    src/BlueClipboard.mm
-    src/BlueClipboardAndroid.cpp
     src/BlueClipboard_Blue.cpp
     src/BlueEventToPython.cpp
     src/BlueEventToPython.h
@@ -106,7 +113,6 @@ ccp_add_library(Blue SHARED
     src/BlueNetworkStream_Blue.cpp
     src/BlueOS.cpp
     src/BlueOS.h
-    src/BlueOS.mm
     src/BlueOS_Blue.cpp
     src/BlueObjectBuilderPython.cpp
     src/BlueObjectBuilderPython.h
@@ -154,7 +160,6 @@ ccp_add_library(Blue SHARED
     src/BlueStreamMethods.cpp
     src/BlueSysInfo.cpp
     src/BlueSysInfo.h
-    src/BlueSysInfoAndroid.cpp
     src/BlueSysInfo_Blue.cpp
     src/BlueTestHelpers.cpp
     src/BlueTestHelpers.h
@@ -267,19 +272,6 @@ target_sources(Blue PRIVATE
 )
 
 option(PY27_COMPATIBILITY_MODE "Enable Python2.7 compatibility mode" OFF)
-if(NOT APPLE)
-    # These are Objective-C++ and wholly guarded by #if __APPLE__, so they contribute
-    # nothing off Apple -- but they are still compiled as ObjC++, and the precompiled
-    # header below is plain C++, which fails with "Objective-C was disabled in PCH file
-    # but is currently enabled" on Android. Drop them from the build instead.
-    set_source_files_properties(
-        src/BlueSysInfo.mm
-        src/BlueClipboard.mm
-        src/BlueOS.mm
-        PROPERTIES HEADER_FILE_ONLY ON
-    )
-endif()
-
 target_precompile_headers(Blue PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/StdAfx.h)
 
 target_compile_definitions(Blue
@@ -409,7 +401,10 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
             )
             if(WIN32)
                 set_tests_properties(${PYTHON_TEST} PROPERTIES ENVIRONMENT  "PYTHONPATH=$<TARGET_FILE_DIR:Blue>\;${CMAKE_CURRENT_SOURCE_DIR}/python\;${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin\;${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib\;${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/python\;${Python3_STDLIB};BUILDFLAVOR=$<LOWER_CASE:$<CONFIG>>")
-            elseif (APPLE)
+            elseif (APPLE OR LINUX)
+                if(LINUX)
+                    set_tests_properties(${PYTHON_TEST} PROPERTIES ENVIRONMENT_MODIFICATION "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:Blue>")
+                endif()
                  set_tests_properties(${PYTHON_TEST} PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/tests/python:$<TARGET_FILE_DIR:Blue>:${CMAKE_CURRENT_SOURCE_DIR}/python:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib/python3.12/lib-dynload:${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/python:${Python3_STDLIB};BUILDFLAVOR=$<LOWER_CASE:$<CONFIG>>")
             else()
                 message(FATAL_ERROR "Unsupported platform")

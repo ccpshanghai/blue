@@ -52,9 +52,10 @@ public:
 	{
 		WINDOWS,
 		OSX,
+		LINUX,
 		// Not ANDROID: the NDK toolchain defines that as a macro on every compile line, so an
 		// enumerator of that name would be expanded to 1 before the compiler ever saw it.
-		ANDROID_OS,
+		ANDROID_OS
 	};
 
 	enum Suite
@@ -84,6 +85,7 @@ public:
 
 	uint64_t m_workingSet;
 	uint64_t m_pageFile;
+	uint64_t m_pageFaultCount{ 0 };
 
 	uint64_t m_totalPhysical;
 	uint64_t m_availablePhysical;

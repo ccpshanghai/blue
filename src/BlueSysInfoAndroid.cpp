@@ -295,6 +295,7 @@ BlueSysInfoMemory::BlueSysInfoMemory()
 	{
 		m_workingSet = uint64_t( memInfo.workingSetSize );
 		m_pageFile = uint64_t( memInfo.pageFileUsage );
+		m_pageFaultCount = uint64_t( memInfo.pageFaultCount );
 	}
 	else
 	{

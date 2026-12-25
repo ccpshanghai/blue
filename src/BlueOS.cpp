@@ -180,6 +180,10 @@ BlueOsError::~BlueOsError()
 BlueOsError::BlueOsError( IBlueOS::OsErrorType error )
 {
     char buffer[128];
+#if __linux__
+	// Linux returns the text instead of 0
+	message = strdup( strerror_r( error, buffer, sizeof( buffer ) ) );
+#else
     if( strerror_r( error, buffer, sizeof( buffer ) ) == 0 )
     {
         message = strdup( buffer );
@@ -188,6 +192,7 @@ BlueOsError::BlueOsError( IBlueOS::OsErrorType error )
     {
         message = nullptr;
     }
+#endif
 }
 
 BlueOsError::~BlueOsError()
@@ -1427,6 +1432,11 @@ PyObject* BlueOS::PyGetWallclockTimeNow(PyObject* args)
 	return PyLong_FromLongLong(time);
 }
 
+PyObject* BlueOS::PyGetSystemTimeNow( PyObject* args )
+{
+	return PyLong_FromLongLong( TimeNow() );
+}
+
 PyObject* BlueOS::PyGetSimTime(PyObject* args)
 {
 	return PyLong_FromLongLong(mSimTime);
@@ -2271,10 +2281,10 @@ void BlueOS::CaptureLogCountsToStats()
 
 void BlueOS::ShowErrorMessageBox( const wchar_t* title, const wchar_t* message )
 {
-#ifdef _WIN32
+#if _WIN32
 	MessageBoxW( nullptr, message, title, MB_ICONSTOP );
-#elif defined(__APPLE__)
-    CFStringEncoding encoding = (CFByteOrderLittleEndian == CFByteOrderGetCurrent()) ? kCFStringEncodingUTF32LE : kCFStringEncodingUTF32BE;
+#elif __APPLE__
+	CFStringEncoding encoding = (CFByteOrderLittleEndian == CFByteOrderGetCurrent()) ? kCFStringEncodingUTF32LE : kCFStringEncodingUTF32BE;
 
     CFStringRef titleRef = CFStringCreateWithBytes( nullptr, reinterpret_cast<const UInt8*>( title ), wcslen( title ) * sizeof( wchar_t ), encoding, false );
     CFStringRef messageRef = CFStringCreateWithBytes( nullptr, reinterpret_cast<const UInt8*>( message ), wcslen( message ) * sizeof( wchar_t ), encoding, false );
@@ -2292,6 +2302,12 @@ void BlueOS::ShowErrorMessageBox( const wchar_t* title, const wchar_t* message )
 
 	CFRelease( titleRef );
 	CFRelease( messageRef );
+#elif __linux__
+	const std::string utf8Title = WideToUTF8( title );
+	const std::string utf8Message = WideToUTF8( message );
+	DisplayUtf8ErrorMessageBox( utf8Title.c_str(), utf8Message.c_str() );
+#else
+#error "Unsupported platform"
 #endif
 }
 

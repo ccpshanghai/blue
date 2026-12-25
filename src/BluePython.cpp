@@ -1286,11 +1286,7 @@ bool BluePyOS::DispatchEvent(
 	const char* eventName,
 	PyObject** pRetval,
 	const char* format,
-	// A pointer, not a va_list by value: callers with no arguments pass NULL here, and va_list
-	// is a struct on aarch64 Linux (a pointer type on Windows and Apple), so NULL does not
-	// convert. Only dereferenced where format is non-null, which is exactly when a caller
-	// supplied arguments.
-	va_list* vargs,
+	va_list vargs,
 	bool post
 	)
 {
@@ -1336,7 +1332,7 @@ bool BluePyOS::DispatchEvent(
 	// Cook up arguments
 	BluePy args;
 	if (format != NULL)
-		args = BluePy(Py_VaBuildValue((char*)format, *vargs));
+		args = BluePy(Py_VaBuildValue((char*)format, vargs));
 	else
 		args = BluePyTuple(0);
 	if (!args) {
@@ -1381,21 +1377,11 @@ bool BluePyOS::SendEvent(
 	)
 {
 	bool ret;
-
-	if (format != NULL)
-	{
-		va_list vargs;
-		va_start(vargs, format);
-		ret = DispatchEvent(
-			caller, context, eventName, pRetval, format, &vargs, false);
-		va_end(vargs);
-		return ret;
-	}
-	else
-	{
-		ret = DispatchEvent(
-			caller, context, eventName, pRetval, format, NULL, false);
-	}
+	va_list vargs;
+	va_start( vargs, format );
+	ret = DispatchEvent(
+		caller, context, eventName, pRetval, format, vargs, false );
+	va_end( vargs );
 
 	return ret;
 }
@@ -1413,21 +1399,11 @@ bool BluePyOS::PostEvent(
 	)
 {
 	bool ret;
-
-	if (format != NULL)
-	{
-		va_list vargs;
-		va_start(vargs, format);
-		ret = DispatchEvent(
-			caller, context, eventName, NULL, format, &vargs, true);
-		va_end(vargs);
-		return ret;
-	}
-	else
-	{
-		ret = DispatchEvent(
-			caller, context, eventName,  NULL, NULL, NULL, true);
-	}
+	va_list vargs;
+	va_start( vargs, format );
+	ret = DispatchEvent(
+		caller, context, eventName, nullptr, format, vargs, true );
+	va_end( vargs );
 
 	return ret;
 }

@@ -13,7 +13,7 @@
 #include "IBluePaths.h"
 #include "IBlueObjectMetadata.h"
 #include <Scheduler.h>
-#if __APPLE__ || __ANDROID__
+#if __APPLE__ || __linux__
 #include <locale>
 #include <codecvt>
 #elif _WIN32
@@ -54,12 +54,14 @@ YamlReader::YamlReader() :
 	m_doInitialize( true ),
 	m_timeSlice( 0.005f ),
 	m_allowYield( false )
-#ifdef _WIN32
+#if _WIN32
 	,
 	m_locale( _create_locale( LC_ALL, "en_US" ) )
-#else
+#elif __APPLE__ || __linux__
 	,
-	m_locale( newlocale(LC_ALL_MASK, "C", 0 ) )
+	m_locale( newlocale( LC_ALL_MASK, "C", 0 ) )
+#else
+#error "Unsupported platform"
 #endif
 
 #if CCP_STACKLESS
@@ -86,10 +88,12 @@ YamlReader::~YamlReader()
 			CCP_FREE( *it );
 		}
 	}
-#ifdef _WIN32
+#if _WIN32
 	_free_locale( m_locale );
-#else
+#elif __APPLE__ || __linux__
 	freelocale( m_locale );
+#else
+#error "Unsupported platform"
 #endif
 }
 
@@ -492,15 +496,14 @@ void YamlReader::ReadValueImpl( T& dst )
 	dst = 0;
 	if( VerifyEvent( YAML_SCALAR_EVENT ) )
 	{
-#ifdef _WIN32
+#if _WIN32
 		dst = _atoi_l( (const char*)m_event->data.scalar.value, m_locale );
-#elif defined(__ANDROID__)
-		// bionic has no atoi_l/atof_l, and does not need them: its only numeric locale is C,
-		// which is exactly what m_locale is created with, so the plain call already gives the
-		// locale-independent parsing this class wants.
-		dst = atoi( (const char*)m_event->data.scalar.value );
-#else
+#elif __APPLE__
 		dst = atoi_l( (const char*)m_event->data.scalar.value, m_locale );
+#elif __linux__
+		dst = atoi( reinterpret_cast<const char*>( m_event->data.scalar.value ) );
+#else
+#error "Unsupported platform"
 #endif
 	}
 }
@@ -633,15 +636,14 @@ void YamlReader::ReadValue( double& dst )
 	dst = 0.0;
 	if( VerifyEvent( YAML_SCALAR_EVENT ) )
 	{
-#ifdef _WIN32
+#if _WIN32
 		dst = _atof_l( (const char*)m_event->data.scalar.value, m_locale );
-#elif defined(__ANDROID__)
-		// bionic has no atoi_l/atof_l, and does not need them: its only numeric locale is C,
-		// which is exactly what m_locale is created with, so the plain call already gives the
-		// locale-independent parsing this class wants.
-		dst = atof( (const char*)m_event->data.scalar.value );
-#else
+#elif __APPLE__
 		dst = atof_l( (const char*)m_event->data.scalar.value, m_locale);
+#elif __linux__
+		dst = strtod_l( reinterpret_cast<const char*>( m_event->data.scalar.value ), nullptr, m_locale );
+#else
+#error "Unsupported platform"
 #endif
 	}
 }
@@ -694,12 +696,15 @@ void YamlReader::ReadFloatArray( float* values, size_t count )
 		{
 			if( m_event->type == YAML_SCALAR_EVENT )
 			{
-#ifdef _WIN32
+#if _WIN32
 				values[i] = (float)_atof_l( (const char*)m_event->data.scalar.value, m_locale );
-#elif defined(__ANDROID__)
-				values[i] = (float)atof( (const char*)m_event->data.scalar.value );
-#else
+#elif __APPLE__
 				values[i] = (float)atof_l( (const char*)m_event->data.scalar.value, m_locale );
+#elif __linux__
+				const char* text = reinterpret_cast<const char*>( m_event->data.scalar.value );
+				values[i] = static_cast<float>( strtod_l( text, nullptr, m_locale ) );
+#else
+#error "Unsupported platform"
 #endif
 				GetNextEvent();
 			}

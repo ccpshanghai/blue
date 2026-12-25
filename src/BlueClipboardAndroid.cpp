@@ -14,8 +14,7 @@
 // looks like a clipboard but is invisible to every other app -- would make copy and paste
 // appear to work while silently doing nothing, which is worse than a clean failure.
 //
-// BlueClipboard.cpp is #if _WIN32 and BlueClipboard.mm is Apple-only and set HEADER_FILE_ONLY
-// off Apple, so without this file the three referenced methods are simply absent from the
+// BlueClipboard.cpp is #if _WIN32 and BlueClipboard.mm is only built on Apple, so without this file the three referenced methods are simply absent from the
 // link. SetData( std::string ) is not referenced today; it is written anyway.
 
 #include "StdAfx.h"

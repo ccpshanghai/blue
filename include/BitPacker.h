@@ -587,7 +587,7 @@ bool BitPackerCore::Pack( const int64_t value )
 	if ( value == 0 )
 	{
 		QueueBits( (char*)&value, 1 );
-		Pack( (uint64_t)0 );
+		Pack( static_cast<uint64_t>( 0 ) );
 	}
 	else if ( value > 0 )
 	{
@@ -775,8 +775,8 @@ bool BitPackerCore::Pack( const double value, unsigned int places )
 	val = 1;
 	QueueBits( (char*)&val, 1 );
 
-	val = (uint64_t)(value * (double)(1UL<<places));
-	return Pack( val );
+	val = (unsigned long long)(value * (double)(1UL<<places));
+	return Pack( static_cast<uint64_t>( val ) );
 }
 
 //------------------------------------------------------------------------------
@@ -822,12 +822,7 @@ bool BitPackerCore::Unpack( int &value )
 }
 
 //------------------------------------------------------------------------------
-// The declarations above use uint64_t and int64_t; these definitions and locals spelled the
-// same types as unsigned long long / long long. Identical on Windows and Apple, where
-// uint64_t IS unsigned long long -- but under bionic on LP64 uint64_t is unsigned long, so
-// the definitions matched no declaration and every 64-bit Pack/Unpack call became
-// ambiguous. Spelling them the same way as the declarations is correct on every platform.
-bool BitPackerCore::Unpack( uint64_t &value )
+bool BitPackerCore::Unpack( uint64_t& value )
 {
 	value = 0;
 	DeQueueBits( (char*)&value, 3 );
@@ -841,18 +836,18 @@ bool BitPackerCore::Unpack( uint64_t &value )
 }
 
 //------------------------------------------------------------------------------
-bool BitPackerCore::Unpack( int64_t &value )
+bool BitPackerCore::Unpack( int64_t& value )
 {
 	value = 0;
 	DeQueueBits( (char *)&value, 1 );
 	if ( value )
 	{
-		Unpack( (uint64_t&)value );
+		Unpack( reinterpret_cast<uint64_t&>( value ) );
 		value = -value;
 	}
 	else
 	{
-		Unpack( (uint64_t&)value );
+		Unpack( reinterpret_cast<uint64_t&>( value ) );
 	}
 
 	return Valid();

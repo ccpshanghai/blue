@@ -9,6 +9,15 @@
 
 #if _WIN32
 #include "WinNls.h"
+#elif __linux__
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <iconv.h>
+#include <map>
+#include <sstream>
+#include <spawn.h>
+#include <sys/wait.h>
 #endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -282,6 +291,40 @@ std::string GetOSLanguageCode()
 		__system_property_get( "ro.product.locale", buffer );
 	}
 	return buffer;
+#elif __linux__
+	// POSIX locale lookup order for messages: LANGUAGE (a colon separated priority list, GNU
+	// extension), then LC_ALL, LC_MESSAGES and LANG. Values look like "fr_FR.UTF-8" or "de:en".
+	// Use the first entry whose primary language we have strings for, like Windows does.
+	const auto toLower = []( char character ) {
+		return static_cast<char>( std::tolower( static_cast<unsigned char>( character ) ) );
+	};
+
+	for( const char* variable : { "LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG" } )
+	{
+		const char* value = std::getenv( variable );
+		if( !value || !*value )
+		{
+			continue;
+		}
+
+		std::istringstream entries( value );
+		std::string entry;
+		while( std::getline( entries, entry, ':' ) )
+		{
+			std::string primaryLanguage = entry.substr( 0, entry.find_first_of( "_.@-" ) );
+			std::transform( primaryLanguage.begin(), primaryLanguage.end(), primaryLanguage.begin(), toLower );
+			const auto match = std::find( allSupportedLanguageTags.begin(), allSupportedLanguageTags.end(), primaryLanguage );
+			if( match != allSupportedLanguageTags.end() )
+			{
+				return *match;
+			}
+		}
+
+		// The first variable that is set decides the locale, even if we have no strings for it.
+		// "C" and "POSIX" mean untranslated, which is English.
+		return en;
+	}
+	return en;
 #else
 #error Unsupported platform!
 #endif
@@ -350,6 +393,8 @@ void BlueShowInvalidOSVersionError()
 	// No IDS_ id for this yet, and 0 is not a key in any string table, so GetByID hands back
 	// the English original. Add a proper id here if Android ever needs this localised.
 	std::string localizedMessage = TranslateErrorMessage( "Unsupported OS version", 0 );
+#elif __linux__
+	std::string localizedMessage = TranslateErrorMessage( "Invalid Linux version", IDS_INVALIDLINUX );
 #else
 	#error Unsupported platform!
 #endif
@@ -397,7 +442,126 @@ void DisplayErrorMessageBox( const char* title, const char* message )
 	// branch above is inside that branch, so without this line the message would vanish
 	// entirely on Android. A UI-layer callback is the real answer if it must be visible.
 	CCP_LOG( "Message %s", message );
+#elif __linux__
+	// The string tables are stored in Windows code pages, so convert to UTF-8 before display
+	const char* codePage = GetIconvCodePageForLanguageCode( GetLanguageCode() );
+	const std::string utf8Title = ConvertCodePageToUtf8( title, codePage );
+	const std::string utf8Message = ConvertCodePageToUtf8( message, codePage );
+	DisplayUtf8ErrorMessageBox( utf8Title.c_str(), utf8Message.c_str() );
 #else
 #error Unsupported platform!
 #endif
 }
+
+#if __linux__
+namespace
+{
+// Exit status used by posix_spawn's child when the program could not be executed
+constexpr int EXIT_NOT_FOUND = 127;
+
+/*
+	Runs a program and waits for it to exit. Returns true if the program ran, whatever its exit
+	status, and false if it could not be started or waited for.
+	posix_spawnp is used rather than fork so this is safe in a multi-threaded process.
+*/
+bool RunAndWait( const std::vector<std::string>& arguments )
+{
+	std::vector<char*> argv;
+	for( const auto& argument : arguments )
+	{
+		argv.push_back( const_cast<char*>( argument.c_str() ) );
+	}
+	argv.push_back( nullptr );
+
+	pid_t pid = 0;
+	if( posix_spawnp( &pid, argv[0], nullptr, nullptr, argv.data(), environ ) != 0 )
+	{
+		return false;
+	}
+
+	int status = 0;
+	while( waitpid( pid, &status, 0 ) < 0 )
+	{
+		if( errno != EINTR )
+		{
+			return false;
+		}
+	}
+	return WIFEXITED( status ) && WEXITSTATUS( status ) != EXIT_NOT_FOUND;
+}
+}
+
+const char* GetIconvCodePageForLanguageCode( const std::string& languageCode )
+{
+	// Same code pages as the Windows codePageTable and the macOS encodingTable
+	static const std::map<std::string, const char*> iconvCodePageTable{
+		{ de, "CP1252" },
+		{ en, "CP1252" },
+		{ es, "CP1252" },
+		{ fr, "CP1252" },
+		{ ja, "CP932" },
+		{ ko, "CP949" },
+		{ ru, "CP866" },
+		{ zh, "CP936" }
+	};
+	const auto found = iconvCodePageTable.find( languageCode );
+	return found != iconvCodePageTable.end() ? found->second : "CP1252";
+}
+
+std::string ConvertCodePageToUtf8( const char* text, const char* codePage )
+{
+	std::string input( text ? text : "" );
+	iconv_t converter = iconv_open( "UTF-8", codePage );
+	if( converter == reinterpret_cast<iconv_t>( -1 ) )
+	{
+		return input;
+	}
+	ON_BLOCK_EXIT( [&] {
+		if( iconv_close( converter ) != 0 )
+		{
+			CCP_LOGWARN( "Failed to close the %s to UTF-8 converter: %s", codePage, strerror( errno ) );
+		}
+	} );
+
+	std::string output( input.size() * 4 + 1, '\0' ); // UTF-8 needs at most 4 bytes per character
+	char* inputCursor = input.data();
+	size_t inputBytesLeft = input.size();
+	char* outputCursor = output.data();
+	size_t outputBytesLeft = output.size();
+	const size_t result = iconv( converter, &inputCursor, &inputBytesLeft, &outputCursor, &outputBytesLeft );
+	if( result == static_cast<size_t>( -1 ) )
+	{
+		return input;
+	}
+	output.resize( output.size() - outputBytesLeft );
+	return output;
+}
+
+void DisplayUtf8ErrorMessageBox( const char* title, const char* message )
+{
+	// Always leave a record, since there may be no desktop session to show a dialog in
+	CCP_LOGERR( "%s: %s", title, message );
+	if( fprintf( stderr, "%s: %s\n", title, message ) < 0 )
+	{
+		CCP_LOGWARN( "Failed to write the error message to stderr" );
+	}
+
+	const bool hasX11Display = std::getenv( "DISPLAY" ) != nullptr;
+	const bool hasWaylandDisplay = std::getenv( "WAYLAND_DISPLAY" ) != nullptr;
+	if( !hasX11Display && !hasWaylandDisplay )
+	{
+		return;
+	}
+
+	// There is no system message box API on Linux, so use the desktop's dialog helper:
+	// zenity (GNOME and most others) or kdialog (KDE). Both block until dismissed, like MessageBox.
+	if( RunAndWait( { "zenity", "--error", "--no-markup", "--title", title, "--text", message } ) )
+	{
+		return;
+	}
+	if( !RunAndWait( { "kdialog", "--title", title, "--error", message } ) )
+	{
+		CCP_LOGWARN( "Could not show an error dialog: neither zenity nor kdialog could be run" );
+	}
+}
+#endif

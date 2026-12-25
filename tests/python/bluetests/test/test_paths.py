@@ -3,7 +3,6 @@
 from . import blueunittest
 import blue
 import os
-import sys
 import tempfile
 import shutil
 
@@ -225,45 +224,29 @@ class TestAPathsWithDiskAccess(blueunittest.TestCase):
         self.assertEqual(resolvedPath, expectedPath)
 
 
-    def testResolvePath_CaseMismatch(self):
-        if sys.platform != "linux2":
-            self.skipTest("Not applicable on this platform")
-
+    def testResolvePath_MixedCaseFindsLowercasedFile(self):
+        # Res paths are written in mixed case while the staged tree is lowercase, so the lowercase
+        # spelling is tried when the literal one does not exist.
+        folder = os.path.join(self.tmpDir, "graphics")
+        os.mkdir(folder)
+        expectedPath = os.path.join(folder, "effect.txt")
+        open(expectedPath, "w").close()
         blue.paths.SetSearchPath("cache", self.tmpDir)
-        expectedPath = os.path.join(self.tmpDir, "FileWithCamelCase")
-        createdFile = open(expectedPath, "w")
-        createdFile.close()
 
-        orgPath = "cache:/filewithcamelcase"
-        resolvedPath = blue.paths.ResolvePath(orgPath)
+        resolvedPath = blue.paths.ResolvePath("cache:/Graphics/Effect.txt")
 
-        expectedPath = expectedPath.replace("\\", "/")
+        self.assertTrue(os.path.samefile(resolvedPath, expectedPath))
 
-        self.assertEqual(resolvedPath, expectedPath)
-
-
-    def testResolvePath_CaseMismatchMultipleCandidates(self):
-        if sys.platform != "linux2":
-            self.skipTest("Not applicable on this platform")
-
-        dirName1 = os.path.join(self.tmpDir, "DirOne")
-        os.mkdir(dirName1)
-        dirName2 = os.path.join(self.tmpDir, "dirone")
-        os.mkdir(dirName2)
-        dirName3 = os.path.join(self.tmpDir, "DIRONE")
-        os.mkdir(dirName3)
-
+    def testResolvePath_LiteralCaseWinsOverLowercase(self):
+        for name in ("Effect.txt", "effect.txt"):
+            open(os.path.join(self.tmpDir, name), "w").close()
+        if len([x for x in os.listdir(self.tmpDir) if x.lower() == "effect.txt"]) != 2:
+            self.skipTest("This file system does not tell the two names apart")
         blue.paths.SetSearchPath("cache", self.tmpDir)
-        expectedPath = os.path.join(self.tmpDir, "DIRONE/FileWithCamelCase")
-        createdFile = open(expectedPath, "w")
-        createdFile.close()
 
-        orgPath = "cache:/dirone/filewithcamelcase"
-        resolvedPath = blue.paths.ResolvePath(orgPath)
+        resolvedPath = blue.paths.ResolvePath("cache:/Effect.txt")
 
-        expectedPath = expectedPath.replace("\\", "/")
-
-        self.assertEqual(resolvedPath, expectedPath)
+        self.assertTrue(os.path.samefile(resolvedPath, os.path.join(self.tmpDir, "Effect.txt")))
 
     def testResolvePath_Folder(self):
         self._prepareResOneTwoThree()
