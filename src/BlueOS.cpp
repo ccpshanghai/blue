@@ -118,9 +118,6 @@ static bool HeapScrewed()
 	return false;
 }
 
-// How often PumpOS asks whether a debugger is attached while the frame-time watchdog runs.
-static constexpr std::chrono::seconds DEBUGGER_CHECK_INTERVAL{ 1 };
-
 #ifdef _WIN32
 
 // This is not nice
@@ -713,23 +710,14 @@ void BlueOS::PumpOSInternal()
 		BeCrashes->SetCrashKeyValue( "timeSinceStartup", timeStr );
 	}
 
-	// An attached debugger stops the frame-time watchdog. The query reads /proc/self/status on Linux
-	// and Android and calls sysctl on Apple platforms, which costs a sizeable part of a frame, so it
-	// runs only while the watchdog runs and at most once per DEBUGGER_CHECK_INTERVAL.
-	if( m_frameTimeWatchdog.IsRunning() )
+#if !defined( __ANDROID__ ) && !TARGET_OS_IPHONE
+	if( CcpIsDebuggerPresent() )
 	{
-		const auto now = std::chrono::steady_clock::now();
-		if( now >= m_nextDebuggerCheckTime )
-		{
-			m_nextDebuggerCheckTime = now + DEBUGGER_CHECK_INTERVAL;
-			if( CcpIsDebuggerPresent() )
-			{
-				m_frameTimeWatchdog.Stop();
-			}
-		}
+		m_frameTimeWatchdog.Stop();
 	}
 
 	m_frameTimeWatchdog.Tick();
+#endif
 
 #if BLUE_WITH_PYTHON
 	PyOS->PyFlushError("PumpOS::start");
@@ -2222,9 +2210,13 @@ static BlueTimeoutHandler s_timeoutHandler;
 void BlueOS::SetFrameTimeTimeout( uint32_t val )
 {
 	m_frameTimeTimeout = val;
+#if defined( __ANDROID__ ) || TARGET_OS_IPHONE
+	// An app in the background has no new frames, which the watchdog would report as a hang.
+	CCP_LOGWARN_CH( s_chOS, "The frame-time watchdog is not available on mobile platforms, frameTimeTimeout is ignored" );
+#else
 	s_timeoutHandler.Reset();
 	m_frameTimeWatchdog.Start( m_frameTimeTimeout, &s_timeoutHandler );
-	m_nextDebuggerCheckTime = {}; // check on the first frame after a (re)start
+#endif
 }
 
 uint32_t BlueOS::GetDesiredFrameTimeMilliseconds() const
