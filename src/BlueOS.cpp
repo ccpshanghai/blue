@@ -710,12 +710,14 @@ void BlueOS::PumpOSInternal()
 		BeCrashes->SetCrashKeyValue( "timeSinceStartup", timeStr );
 	}
 
+#if !defined( __ANDROID__ ) && !TARGET_OS_IPHONE
 	if( CcpIsDebuggerPresent() )
 	{
 		m_frameTimeWatchdog.Stop();
 	}
 
 	m_frameTimeWatchdog.Tick();
+#endif
 
 #if BLUE_WITH_PYTHON
 	PyOS->PyFlushError("PumpOS::start");
@@ -2208,8 +2210,13 @@ static BlueTimeoutHandler s_timeoutHandler;
 void BlueOS::SetFrameTimeTimeout( uint32_t val )
 {
 	m_frameTimeTimeout = val;
+#if defined( __ANDROID__ ) || TARGET_OS_IPHONE
+	// An app in the background has no new frames, which the watchdog would report as a hang.
+	CCP_LOGWARN_CH( s_chOS, "The frame-time watchdog is not available on mobile platforms, frameTimeTimeout is ignored" );
+#else
 	s_timeoutHandler.Reset();
 	m_frameTimeWatchdog.Start( m_frameTimeTimeout, &s_timeoutHandler );
+#endif
 }
 
 uint32_t BlueOS::GetDesiredFrameTimeMilliseconds() const
